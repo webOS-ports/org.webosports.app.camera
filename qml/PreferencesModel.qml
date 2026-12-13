@@ -45,6 +45,13 @@ Settings {
     property real exposureCompensation: 0
     // JPEG quality for photos from the droid camera: 85, 90 (droidcamsrc's own default) or 95.
     property int jpegQuality: 90
+    // The shape photos are cut to: "" keeps the whole frame, "4:3" and "1:1"
+    // cut the middle out of it. Photos only; a recording is kept whole.
+    // Kept as text, as a fraction does not come back from the file exactly.
+    property string aspectRatio: ""
+    // The same as the long side over the short one, 0 for the whole frame.
+    readonly property real photoAspect: aspectRatio === "1:1" ? 1
+                                        : aspectRatio === "4:3" ? 4 / 3 : 0
     property bool hdrEnabled: false
     property bool zslEnabled: true
 

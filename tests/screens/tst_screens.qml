@@ -215,6 +215,18 @@ TestCase {
         shot("photo");
     }
 
+    // Cut to a square in the preferences, a photo is handed to ImageTools to be cut so.
+    function test_square_photo() {
+        var prefs = find("captureOverlay").prefs;
+        prefs.aspectRatio = "1:1";
+        verify(find("cropShade").visible, "the viewfinder shades what is left out");
+        app.photoTaken("/media/internal/DCIM/square.jpg");
+        compare(find("imageTools").lastOptions.aspect, 1);
+        prefs.aspectRatio = "";
+        app.photoTaken("/media/internal/DCIM/whole.jpg");
+        verify(find("imageTools").lastOptions.aspect === undefined, "the whole frame is not cut");
+    }
+
     function test_video() {
         mouseClick(find("modeButton"));
         tryVerify(function() { return find("captureOverlay").videoMode; }, 2000, "video mode");
@@ -261,6 +273,7 @@ TestCase {
             }
         }
         widest(page);
+        verify(find("aspectRatioSelector").visible, "the photo shape offered");
         shot("preferences");
         // The list that scrolls furthest is the page's own.
         var flick = null;

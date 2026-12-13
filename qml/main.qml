@@ -279,6 +279,8 @@ WebOSWindow {
             options.exposureBias = DroidCameraFactory.appliedExposureCompensation();
         if (!cameraViewItem.halZoom && cameraViewItem.zoomFactor > 1.001)
             options.zoom = cameraViewItem.zoomFactor;
+        if (preferences.photoAspect >= 1)
+            options.aspect = preferences.photoAspect;
 
         var done = false;
         function finish(where) {

@@ -18,6 +18,7 @@
 #define JPEGEXIF_H
 
 #include <QByteArray>
+#include <QSize>
 #include <QList>
 
 /*
@@ -64,10 +65,13 @@ struct Location {
  * `exif` (a payload as above; empty for none) with the GPS position, the
  * orientation and/or the exposure bias set, everything else kept. orientation
  * is an EXIF value 1..8, or 0 to leave it alone; exposureBias is in EV, to
- * the hundredth, or null to leave it alone. Empty on failure.
+ * the hundredth, or null to leave it alone. croppedTo, for a picture cut down
+ * from the one the block describes, is its new size: PixelXDimension and
+ * PixelYDimension take it, and the embedded thumbnail, which shows the whole
+ * of the old picture, goes. Empty on failure.
  */
 QByteArray edited(const QByteArray &exif, const Location *location, int orientation,
-                  const double *exposureBias = nullptr);
+                  const double *exposureBias = nullptr, const QSize *croppedTo = nullptr);
 
 } // namespace JpegExif
 

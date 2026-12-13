@@ -47,8 +47,31 @@ void ImageTools::process(const QString &path, const QVariantMap &options)
     });
 }
 
-/* The centre 1/zoom of the picture, encoded afresh. */
-static QByteArray cropped(const QByteArray &jpeg, double zoom, QString *error)
+/* The size kept of a picture of `size`: the centre 1/zoom of it, then of that
+ * the middle part whose long side is `aspect` times its short one (0: as it
+ * is). Only ever narrower, never wider: a 4:3 picture asked for 16:9 loses
+ * height. The orientation does not come into it, as the ratio is long side to
+ * short side. */
+QSize ImageTools::keptSize(const QSize &size, double zoom, double aspect)
+{
+    int w = std::max(1, int(std::lround(size.width() / std::max(1.0, zoom))));
+    int h = std::max(1, int(std::lround(size.height() / std::max(1.0, zoom))));
+    if (aspect >= 1.0) {
+        int &longSide = w >= h ? w : h;
+        int &shortSide = w >= h ? h : w;
+        if (longSide > shortSide * aspect + 0.5)
+            longSide = std::max(1, int(std::lround(shortSide * aspect)));
+        else if (longSide < shortSide * aspect - 0.5)
+            shortSide = std::max(1, int(std::lround(longSide / aspect)));
+    }
+    return QSize(w, h);
+}
+
+/* The middle of the picture, as keptSize() gives it, encoded afresh, with
+ * *kept set to its size; when nothing is cut off, the picture as it is and
+ * *kept left invalid. */
+static QByteArray cropped(const QByteArray &jpeg, double zoom, double aspect, QSize *kept,
+                          QString *error)
 {
     QBuffer in;
     in.setData(jpeg);
@@ -61,8 +84,12 @@ static QByteArray cropped(const QByteArray &jpeg, double zoom, QString *error)
         *error = QStringLiteral("cannot read the picture");
         return QByteArray();
     }
-    const int w = std::max(1, int(std::lround(size.width() / zoom)));
-    const int h = std::max(1, int(std::lround(size.height() / zoom)));
+    const QSize keep = ImageTools::keptSize(size, zoom, aspect);
+    if (keep == size)
+        return jpeg;
+    *kept = keep;
+    const int w = keep.width();
+    const int h = keep.height();
     reader.setClipRect(QRect((size.width() - w) / 2, (size.height() - h) / 2, w, h));
     const QImage image = reader.read();
     if (image.isNull()) {
@@ -94,11 +121,18 @@ bool ImageTools::processFile(const QString &path, const QVariantMap &options, QS
     QByteArray exif = JpegExif::exifSegment(jpeg);
 
     const double zoom = options.value(QStringLiteral("zoom"), 1.0).toDouble();
-    if (zoom > 1.001) {
-        jpeg = cropped(jpeg, zoom, error);
+    const double aspect = options.value(QStringLiteral("aspect"), 0.0).toDouble();
+    if (!std::isfinite(zoom) || !std::isfinite(aspect) || (aspect != 0.0 && aspect < 1.0)) {
+        *error = QStringLiteral("not a crop");
+        return false;
+    }
+    QSize kept;
+    if (zoom > 1.001 || aspect >= 1.0) {
+        jpeg = cropped(jpeg, zoom, aspect, &kept, error);
         if (jpeg.isEmpty())
             return false;
     }
+    const bool isCropped = kept.isValid();
 
     const bool hasLocation = options.contains(QStringLiteral("latitude"))
         && options.contains(QStringLiteral("longitude"));
@@ -124,9 +158,10 @@ bool ImageTools::processFile(const QString &path, const QVariantMap &options, QS
     const bool hasExposureBias = options.contains(QStringLiteral("exposureBias"));
     const double exposureBias = options.value(QStringLiteral("exposureBias")).toDouble();
 
-    if (hasLocation || orientation || zoom > 1.001 || hasExposureBias) {
+    if (hasLocation || orientation || isCropped || hasExposureBias) {
         const QByteArray newExif = JpegExif::edited(exif, hasLocation ? &location : nullptr, orientation,
-                                                    hasExposureBias ? &exposureBias : nullptr);
+                                                    hasExposureBias ? &exposureBias : nullptr,
+                                                    isCropped ? &kept : nullptr);
         if (newExif.isEmpty()) {
             *error = QStringLiteral("cannot write the EXIF data");
             return false;
