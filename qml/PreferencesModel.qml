@@ -45,12 +45,22 @@ Settings {
     property real exposureCompensation: 0
     // JPEG quality for photos from the droid camera: 85, 90 (droidcamsrc's own default) or 95.
     property int jpegQuality: 90
+    // The shape photos are cut to: "" keeps the whole frame, "4:3" and "1:1"
+    // cut the middle out of it. Photos only; a recording is kept whole.
+    // Kept as text, as a fraction does not come back from the file exactly.
+    property string aspectRatio: ""
+    // The same as the long side over the short one, 0 for the whole frame.
+    readonly property real photoAspect: aspectRatio === "1:1" ? 1
+                                        : aspectRatio === "4:3" ? 4 / 3 : 0
     property bool hdrEnabled: false
     property bool zslEnabled: true
 
     property int selfTimerDelay: 0
     property bool gridEnabled: false
     property bool playShutterSound: true
+    // Either volume key presses the shutter, as on the legacy phones with the
+    // webOS Internals patch, instead of changing the volume.
+    property bool volumeKeysShutter: false
     property bool gpsEnabled: false
     property bool scanCodes: true
 
@@ -74,6 +84,13 @@ Settings {
     readonly property int frontSensorRotation: DeviceCamera.frontRotation >= 0
                                                ? DeviceCamera.frontRotation
                                                : (Common.Settings.tabletUi ? 270 : 0)
+    // The adaptation's correction alone, 0 when it gives none: what the HAL's
+    // own figure for the mounting is out by. A photo or a recording is tagged
+    // from the HAL's figure, so it needs the same correction as the viewfinder.
+    readonly property int backMountingCorrection: DeviceCamera.backRotation >= 0
+                                                  ? DeviceCamera.backRotation : 0
+    readonly property int frontMountingCorrection: DeviceCamera.frontRotation >= 0
+                                                   ? DeviceCamera.frontRotation : 0
 
     // The flash and the HAL's HDR merge do not go together: one flash cannot
     // light every frame of a merge, and HALs refuse the combination.

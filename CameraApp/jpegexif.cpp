@@ -219,6 +219,30 @@ bool setExposureBias(ExifData *exif, double ev)
     return true;
 }
 
+bool setPixelSize(ExifData *exif, const QSize &size)
+{
+    if (size.width() <= 0 || size.height() <= 0)
+        return false;
+    const ExifByteOrder order = exif_data_get_byte_order(exif);
+    ExifEntry *x = newEntry(exif, EXIF_IFD_EXIF, EXIF_TAG_PIXEL_X_DIMENSION, EXIF_FORMAT_LONG, 1);
+    if (!x)
+        return false;
+    exif_set_long(x->data, order, static_cast<ExifLong>(size.width()));
+    ExifEntry *y = newEntry(exif, EXIF_IFD_EXIF, EXIF_TAG_PIXEL_Y_DIMENSION, EXIF_FORMAT_LONG, 1);
+    if (!y)
+        return false;
+    exif_set_long(y->data, order, static_cast<ExifLong>(size.height()));
+    return true;
+}
+
+/* The embedded thumbnail and its IFD, which describe it. */
+void dropThumbnail(ExifData *exif)
+{
+    std::free(exif->data); // allocated by libexif's default (malloc) allocator
+    exif->data = nullptr;
+    exif->size = 0;
+}
+
 QByteArray save(ExifData *exif)
 {
     unsigned char *data = nullptr;
@@ -306,7 +330,7 @@ int orientationForRotation(int clockwise)
 }
 
 QByteArray edited(const QByteArray &exif, const Location *location, int orientation,
-                  const double *exposureBias)
+                  const double *exposureBias, const QSize *croppedTo)
 {
     ExifData *data = exif.isEmpty()
         ? exif_data_new()
@@ -326,14 +350,16 @@ QByteArray edited(const QByteArray &exif, const Location *location, int orientat
         ok = setOrientation(data, orientation);
     if (ok && exposureBias)
         ok = setExposureBias(data, *exposureBias);
+    if (ok && croppedTo) {
+        ok = setPixelSize(data, *croppedTo);
+        dropThumbnail(data);
+    }
 
     QByteArray out = ok ? save(data) : QByteArray();
     /* A HAL's embedded thumbnail can push the block past what one segment
      * holds; the picture matters more than its preview. */
     if (ok && out.size() > kMaxSegmentPayload && data->data) {
-        std::free(data->data); // allocated by libexif's default (malloc) allocator
-        data->data = nullptr;
-        data->size = 0;
+        dropThumbnail(data);
         out = save(data);
     }
     exif_data_unref(data);

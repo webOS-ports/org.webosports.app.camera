@@ -215,6 +215,50 @@ TestCase {
         shot("photo");
     }
 
+    // Cut to a square in the preferences, a photo is handed to ImageTools to be cut so.
+    function test_square_photo() {
+        var prefs = find("captureOverlay").prefs;
+        prefs.aspectRatio = "1:1";
+        verify(find("cropShade").visible, "the viewfinder shades what is left out");
+        app.photoTaken("/media/internal/DCIM/square.jpg");
+        compare(find("imageTools").lastOptions.aspect, 1);
+        prefs.aspectRatio = "";
+        app.photoTaken("/media/internal/DCIM/whole.jpg");
+        verify(find("imageTools").lastOptions.aspect === undefined, "the whole frame is not cut");
+    }
+
+    /* The volume keys press the shutter where the preferences say so, and
+     * the shell is asked for them only while the viewfinder is shown. */
+    function test_volume_keys() {
+        var prefs = find("captureOverlay").prefs;
+        compare(app.windowProperties["LuneOS_volumeKeys"], "false", "the shell keeps the keys by default");
+        var before = DroidCameraFactory.picturesTaken;
+        keyClick(Qt.Key_VolumeUp);
+        compare(DroidCameraFactory.picturesTaken, before, "no photo while the keys change the volume");
+
+        prefs.volumeKeysShutter = true;
+        compare(app.windowProperties["LuneOS_volumeKeys"], "true", "the shell is asked for the keys");
+        keyClick(Qt.Key_VolumeUp);
+        compare(DroidCameraFactory.picturesTaken, before + 1, "volume up takes a photo");
+        keyClick(Qt.Key_VolumeDown);
+        compare(DroidCameraFactory.picturesTaken, before + 2, "volume down takes a photo");
+
+        // Not under the preferences.
+        mouseClick(find("settingsButton"));
+        var page = find("preferencesPage");
+        tryVerify(function() { return page.y === 0; }, 2000, "preferences slid up");
+        verify(find("volumeKeysSwitch").visible, "the switch offered");
+        compare(app.windowProperties["LuneOS_volumeKeys"], "false", "the keys given back under the preferences");
+        keyClick(Qt.Key_VolumeUp);
+        compare(DroidCameraFactory.picturesTaken, before + 2, "no photo under the preferences");
+        page.open = false;
+        tryVerify(function() { return app.windowProperties["LuneOS_volumeKeys"] === "true"; }, 2000,
+                  "asked for again with the viewfinder back");
+
+        prefs.volumeKeysShutter = false;
+        compare(app.windowProperties["LuneOS_volumeKeys"], "false", "the keys given back");
+    }
+
     function test_video() {
         mouseClick(find("modeButton"));
         tryVerify(function() { return find("captureOverlay").videoMode; }, 2000, "video mode");
@@ -303,6 +347,7 @@ TestCase {
             }
         }
         widest(page);
+        verify(find("aspectRatioSelector").visible, "the photo shape offered");
         shot("preferences");
         // The list that scrolls furthest is the page's own.
         var flick = null;

@@ -78,6 +78,20 @@ AppPage {
                 value: prefs.jpegQuality
                 onChosen: (v) => prefs.jpegQuality = v
             }
+            LabelAndSelector {
+                objectName: "aspectRatioSelector"
+                label: qsTr("Photo shape")
+                values: ["", "4:3", "1:1"]
+                model: [qsTr("Whole frame"), qsTr("4:3"), qsTr("Square (1:1)")]
+                value: values.indexOf(prefs.aspectRatio) >= 0 ? prefs.aspectRatio : ""
+                onChosen: (v) => prefs.aspectRatio = v
+            }
+            LabelAndSwitch {
+                objectName: "volumeKeysSwitch"
+                label: qsTr("Volume keys take photos")
+                checked: prefs.volumeKeysShutter
+                onToggled: prefs.volumeKeysShutter = checked
+            }
             LabelAndSwitch {
                 label: qsTr("Shutter sound")
                 checked: prefs.playShutterSound

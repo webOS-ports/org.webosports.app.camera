@@ -16,6 +16,7 @@
 
 #include <gtest/gtest.h>
 
+#include <QBuffer>
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QFile>
@@ -25,6 +26,9 @@
 #include <QThreadPool>
 
 #include <libexif/exif-data.h>
+
+#include <cstdlib>
+#include <cstring>
 
 #include "imagetools.h"
 #include "jpegexif.h"
@@ -118,6 +122,104 @@ TEST(ImageTools, CropsTheMiddleAndKeepsTheExif)
     EXPECT_FALSE(JpegExif::exifSegment(readAll(path)).isEmpty());
 }
 
+static QSize exifPixelSize(const QString &path, bool *hasThumbnail)
+{
+    const QByteArray exif = JpegExif::exifSegment(readAll(path));
+    ExifData *d = exif_data_new_from_data(reinterpret_cast<const unsigned char *>(exif.constData()),
+                                          static_cast<unsigned int>(exif.size()));
+    if (!d)
+        return QSize();
+    const ExifByteOrder order = exif_data_get_byte_order(d);
+    const ExifEntry *x = exif_content_get_entry(d->ifd[EXIF_IFD_EXIF], EXIF_TAG_PIXEL_X_DIMENSION);
+    const ExifEntry *y = exif_content_get_entry(d->ifd[EXIF_IFD_EXIF], EXIF_TAG_PIXEL_Y_DIMENSION);
+    const QSize size = x && y ? QSize(int(exif_get_long(x->data, order)), int(exif_get_long(y->data, order)))
+                              : QSize();
+    *hasThumbnail = d->data && d->size > 0;
+    exif_data_unref(d);
+    return size;
+}
+
+/* A thumbnail as a HAL embeds one, and the size it gives, for the whole picture. */
+static void addHalExif(const QString &path)
+{
+    QByteArray exif = JpegExif::exifSegment(readAll(path));
+    ExifData *d = exif_data_new_from_data(reinterpret_cast<const unsigned char *>(exif.constData()),
+                                          static_cast<unsigned int>(exif.size()));
+    ASSERT_NE(d, nullptr);
+    QImage thumb(160, 120, QImage::Format_RGB32);
+    thumb.fill(Qt::green);
+    QBuffer buf;
+    buf.open(QIODevice::WriteOnly);
+    thumb.save(&buf, "JPEG");
+    d->data = static_cast<unsigned char *>(std::malloc(size_t(buf.data().size())));
+    ASSERT_NE(d->data, nullptr);
+    std::memcpy(d->data, buf.data().constData(), size_t(buf.data().size()));
+    d->size = static_cast<unsigned int>(buf.data().size());
+    unsigned char *out = nullptr;
+    unsigned int outSize = 0;
+    exif_data_save_data(d, &out, &outSize);
+    exif_data_unref(d);
+    const QByteArray tagged = JpegExif::withExifSegment(readAll(path),
+                                                        QByteArray(reinterpret_cast<const char *>(out), qsizetype(outSize)));
+    std::free(out);
+    QFile f(path);
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    ASSERT_EQ(f.write(tagged), tagged.size());
+}
+
+TEST(ImageTools, KeptSize)
+{
+    // A 4:3 picture, either way round, cut to a square, kept 4:3, cut to 16:9.
+    EXPECT_EQ(ImageTools::keptSize(QSize(4672, 3504), 1.0, 1.0), QSize(3504, 3504));
+    EXPECT_EQ(ImageTools::keptSize(QSize(3504, 4672), 1.0, 1.0), QSize(3504, 3504));
+    EXPECT_EQ(ImageTools::keptSize(QSize(4672, 3504), 1.0, 4.0 / 3.0), QSize(4672, 3504));
+    EXPECT_EQ(ImageTools::keptSize(QSize(4000, 3000), 1.0, 16.0 / 9.0), QSize(4000, 2250));
+    // A 16:9 picture asked for 4:3 loses width, never gains height.
+    EXPECT_EQ(ImageTools::keptSize(QSize(1920, 1080), 1.0, 4.0 / 3.0), QSize(1440, 1080));
+    EXPECT_EQ(ImageTools::keptSize(QSize(1080, 1920), 1.0, 4.0 / 3.0), QSize(1080, 1440));
+    // Zoom first, then the shape; no shape is the zoom alone.
+    EXPECT_EQ(ImageTools::keptSize(QSize(400, 300), 2.0, 1.0), QSize(150, 150));
+    EXPECT_EQ(ImageTools::keptSize(QSize(400, 300), 2.0, 0.0), QSize(200, 150));
+    EXPECT_EQ(ImageTools::keptSize(QSize(400, 300), 1.0, 0.0), QSize(400, 300));
+}
+
+TEST(ImageTools, CutsToASquareAndSaysSoInTheExif)
+{
+    QTemporaryDir dir;
+    const QString path = writePhoto(dir, "s.jpg");
+    addHalExif(path);
+    bool thumbnail = false;
+    exifPixelSize(path, &thumbnail);
+    ASSERT_TRUE(thumbnail);
+
+    QString error;
+    ASSERT_TRUE(ImageTools::processFile(path, { { "aspect", 1.0 }, { "rotation", 90 } }, &error))
+        << error.toStdString();
+
+    QImageReader reader(path);
+    reader.setAutoTransform(false);
+    const QImage image = reader.read();
+    ASSERT_EQ(image.size(), QSize(300, 300));
+    // The middle of a red|blue picture: red on the left, blue on the right.
+    EXPECT_GT(qRed(image.pixel(20, 150)), 200);
+    EXPECT_GT(qBlue(image.pixel(280, 150)), 200);
+    EXPECT_EQ(exifPixelSize(path, &thumbnail), QSize(300, 300));
+    // The HAL's thumbnail showed the whole picture: gone.
+    EXPECT_FALSE(thumbnail);
+}
+
+/* A shape the picture already has leaves it as it was, thumbnail and all. */
+TEST(ImageTools, LeavesAPictureOfThatShapeAlone)
+{
+    QTemporaryDir dir;
+    const QString path = writePhoto(dir, "k.jpg");
+    addHalExif(path);
+    const QByteArray before = readAll(path);
+    QString error;
+    ASSERT_TRUE(ImageTools::processFile(path, { { "aspect", 4.0 / 3.0 } }, &error)) << error.toStdString();
+    EXPECT_EQ(readAll(path), before);
+}
+
 TEST(ImageTools, RefusesNonsense)
 {
     QTemporaryDir dir;
@@ -126,6 +228,9 @@ TEST(ImageTools, RefusesNonsense)
     QString error;
     EXPECT_FALSE(ImageTools::processFile(path, { { "latitude", 123.0 }, { "longitude", 4.0 } }, &error));
     EXPECT_FALSE(ImageTools::processFile(dir.filePath("missing.jpg"), { { "rotation", 90 } }, &error));
+    // A shape narrower than it is long the wrong way round, or none at all.
+    EXPECT_FALSE(ImageTools::processFile(path, { { "aspect", 0.5 } }, &error));
+    EXPECT_FALSE(ImageTools::processFile(path, { { "aspect", qQNaN() } }, &error));
     // A refused photo is left exactly as it was.
     EXPECT_EQ(readAll(path), before);
 

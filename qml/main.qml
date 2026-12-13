@@ -117,6 +117,27 @@ WebOSWindow {
         }
     }
 
+    /* The volume keys press the shutter, where the preferences say so,
+     * while the viewfinder is what is shown: not under the preferences, the
+     * photo taken for another app or the camera switch notice. The shell takes
+     * the volume keys for itself unless the window in front asks for them
+     * with the window property "LuneOS_volumeKeys" (luna-next-cardshell's
+     * CardsArea); a shell without that keeps them, and the keys go on
+     * changing the volume. A key held down takes one photo, not a burst. */
+    readonly property bool volumeKeysShutter: preferences.volumeKeysShutter
+                                              && captureOverlayItem.visible
+                                              && !captureRequest.reviewing
+                                              && Qt.application.state === Qt.ApplicationActive
+    onVolumeKeysShutterChanged: setWindowProperty("LuneOS_volumeKeys", volumeKeysShutter ? "true" : "false")
+    Component.onCompleted: setWindowProperty("LuneOS_volumeKeys", volumeKeysShutter ? "true" : "false")
+    Shortcut {
+        objectName: "volumeKeysShortcut"
+        sequences: ["Volume Up", "Volume Down"]
+        enabled: root.volumeKeysShutter
+        autoRepeat: false
+        onActivated: captureOverlayItem.shutterPressed()
+    }
+
     /* Another app wants a code read, an Authenticator a site's QR code: the
      * back camera, taking photos, whatever was used last. Like the Front /
      * Back button, this is kept for next time. A two-step verification
@@ -281,6 +302,8 @@ WebOSWindow {
             options.exposureBias = DroidCameraFactory.appliedExposureCompensation();
         if (!cameraViewItem.halZoom && cameraViewItem.zoomFactor > 1.001)
             options.zoom = cameraViewItem.zoomFactor;
+        if (preferences.photoAspect >= 1)
+            options.aspect = preferences.photoAspect;
 
         var done = false;
         function finish(where) {

@@ -177,11 +177,17 @@ Item {
     // about how the device is held and so does not depend on whether the shell turned the card:
     // the back camera's mounting plus the device's turn, the front camera's minus it. Measured on
     // the Q25: front camera held right side up, the other rule tagged the photo upside down.
+    // Where the HAL gives the mounting wrongly the adaptation corrects it, and the viewfinder
+    // turns by that correction counter-clockwise, so take it off here. Measured on the Titan
+    // Pocket: its back camera is corrected by 180, and without this its photos were tagged
+    // upside down while the viewfinder was right.
     readonly property int recordingRotation: {
         if (!useDroidCamera)
             return (360 - displayRotation) % 360;
-        var turn = activePosition === CameraDevice.FrontFace ? frameRotation - lastDeviceRotation
-                                                             : frameRotation + lastDeviceRotation;
+        var front = activePosition === CameraDevice.FrontFace;
+        var mounting = frameRotation - (!prefs ? 0 : front ? prefs.frontMountingCorrection
+                                                           : prefs.backMountingCorrection);
+        var turn = front ? mounting - lastDeviceRotation : mounting + lastDeviceRotation;
         return (turn % 360 + 360) % 360;
     }
     onViewfinderRotationChanged: console.warn("viewfinder rotation " + viewfinderRotation
@@ -947,11 +953,51 @@ Item {
     // VideoOutput fills the item and fits the frame in, leaving black strips.
     readonly property rect pictureRect: videoOutputView.contentRect
 
+    // What a photo keeps of the picture when the preferences cut it to a shape: the middle, with
+    // its long side photoAspect times its short one, as ImageTools cuts it. A zoom the
+    // camera did not apply is cropped from the photo too, and fills pictureRect on screen, so this
+    // holds with it. The whole picture in video mode, which is never cut.
+    readonly property real photoAspect: prefs && prefs.captureMode === PreferencesModel.CaptureStillImage
+                                        ? prefs.photoAspect : 0
+    readonly property rect keptRect: keptRectOf(pictureRect, photoAspect)
+    function keptRectOf(r, aspect) {
+        if (aspect < 1 || r.width <= 0 || r.height <= 0)
+            return r;
+        var w = r.width, h = r.height;
+        if (w >= h)
+            w = Math.min(w, h * aspect);
+        else
+            h = Math.min(h, w * aspect);
+        if (w >= h)
+            h = Math.min(h, w / aspect);
+        else
+            w = Math.min(w, h / aspect);
+        return Qt.rect(r.x + (r.width - w) / 2, r.y + (r.height - h) / 2, w, h);
+    }
+
+    // What the photo leaves out, dimmed.
+    Item {
+        objectName: "cropShade"
+        anchors.fill: parent
+        visible: cameraViewRoot.photoAspect >= 1
+        readonly property rect p: cameraViewRoot.pictureRect
+        readonly property rect k: cameraViewRoot.keptRect
+        readonly property color shade: Qt.rgba(0, 0, 0, 0.6)
+        Rectangle { color: parent.shade; x: parent.p.x; y: parent.p.y; width: parent.p.width
+                    height: parent.k.y - parent.p.y }
+        Rectangle { color: parent.shade; x: parent.p.x; y: parent.k.y + parent.k.height
+                    width: parent.p.width; height: parent.p.y + parent.p.height - y }
+        Rectangle { color: parent.shade; x: parent.p.x; y: parent.k.y
+                    width: parent.k.x - parent.p.x; height: parent.k.height }
+        Rectangle { color: parent.shade; x: parent.k.x + parent.k.width; y: parent.k.y
+                    width: parent.p.x + parent.p.width - x; height: parent.k.height }
+    }
+
     GridLines {
-        x: cameraViewRoot.pictureRect.x
-        y: cameraViewRoot.pictureRect.y
-        width: cameraViewRoot.pictureRect.width
-        height: cameraViewRoot.pictureRect.height
+        x: cameraViewRoot.keptRect.x
+        y: cameraViewRoot.keptRect.y
+        width: cameraViewRoot.keptRect.width
+        height: cameraViewRoot.keptRect.height
         visible: prefs.gridEnabled
     }
 
