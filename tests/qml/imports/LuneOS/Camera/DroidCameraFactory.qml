@@ -58,7 +58,8 @@ QtObject {
     function resetFocus() { resetFocusCount++; }
     function startRecording(path, rotation) { recording = true; }
     function stopRecording() { recording = false; }
-    function takePicture(path) {}
+    property int picturesTaken: 0
+    function takePicture(path) { picturesTaken++; }
     // A method on the phone, as the HAL applied it.
     function appliedExposureCompensation() { return 0; }
 }

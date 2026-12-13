@@ -87,6 +87,12 @@ AppPage {
                 onChosen: (v) => prefs.aspectRatio = v
             }
             LabelAndSwitch {
+                objectName: "volumeKeysSwitch"
+                label: qsTr("Volume keys take photos")
+                checked: prefs.volumeKeysShutter
+                onToggled: prefs.volumeKeysShutter = checked
+            }
+            LabelAndSwitch {
                 label: qsTr("Shutter sound")
                 checked: prefs.playShutterSound
                 onToggled: prefs.playShutterSound = checked

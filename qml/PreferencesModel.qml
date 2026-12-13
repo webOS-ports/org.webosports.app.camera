@@ -58,6 +58,9 @@ Settings {
     property int selfTimerDelay: 0
     property bool gridEnabled: false
     property bool playShutterSound: true
+    // Either volume key presses the shutter, as on the legacy phones with the
+    // webOS Internals patch, instead of changing the volume.
+    property bool volumeKeysShutter: false
     property bool gpsEnabled: false
     property bool scanCodes: true
 
