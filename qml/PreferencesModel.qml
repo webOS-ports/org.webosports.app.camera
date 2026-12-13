@@ -74,6 +74,13 @@ Settings {
     readonly property int frontSensorRotation: DeviceCamera.frontRotation >= 0
                                                ? DeviceCamera.frontRotation
                                                : (Common.Settings.tabletUi ? 270 : 0)
+    // The adaptation's correction alone, 0 when it gives none: what the HAL's
+    // own figure for the mounting is out by. A photo or a recording is tagged
+    // from the HAL's figure, so it needs the same correction as the viewfinder.
+    readonly property int backMountingCorrection: DeviceCamera.backRotation >= 0
+                                                  ? DeviceCamera.backRotation : 0
+    readonly property int frontMountingCorrection: DeviceCamera.frontRotation >= 0
+                                                   ? DeviceCamera.frontRotation : 0
 
     // The flash and the HAL's HDR merge do not go together: one flash cannot
     // light every frame of a merge, and HALs refuse the combination.

@@ -174,11 +174,17 @@ Item {
     // about how the device is held and so does not depend on whether the shell turned the card:
     // the back camera's mounting plus the device's turn, the front camera's minus it. Measured on
     // the Q25: front camera held right side up, the other rule tagged the photo upside down.
+    // Where the HAL gives the mounting wrongly the adaptation corrects it, and the viewfinder
+    // turns by that correction counter-clockwise, so take it off here. Measured on the Titan
+    // Pocket: its back camera is corrected by 180, and without this its photos were tagged
+    // upside down while the viewfinder was right.
     readonly property int recordingRotation: {
         if (!useDroidCamera)
             return (360 - displayRotation) % 360;
-        var turn = activePosition === CameraDevice.FrontFace ? frameRotation - lastDeviceRotation
-                                                             : frameRotation + lastDeviceRotation;
+        var front = activePosition === CameraDevice.FrontFace;
+        var mounting = frameRotation - (!prefs ? 0 : front ? prefs.frontMountingCorrection
+                                                           : prefs.backMountingCorrection);
+        var turn = front ? mounting - lastDeviceRotation : mounting + lastDeviceRotation;
         return (turn % 360 + 360) % 360;
     }
     onViewfinderRotationChanged: console.warn("viewfinder rotation " + viewfinderRotation
