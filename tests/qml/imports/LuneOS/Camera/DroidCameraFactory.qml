@@ -53,7 +53,23 @@ QtObject {
     signal videoCaptureError(string message)
 
     function cameras() { return cameraList; }
-    function createVideoSource(device) { return null; }
+    // No source unless a test asks for them (videoSources); each one made is
+    // counted, with the HAL camera it was made for.
+    property bool videoSources: false
+    property var videoSourcesMade: []
+    property Component videoSource: Component {
+        QtObject {
+            property bool started: false
+            function start() { started = true; }
+            function stop() { started = false; }
+        }
+    }
+    function createVideoSource(device) {
+        if (!videoSources)
+            return null;
+        videoSourcesMade = videoSourcesMade.concat([device]);
+        return videoSource.createObject(null);
+    }
     function focusAt(x, y) { lastFocusAt = Qt.point(x, y); }
     function resetFocus() { resetFocusCount++; }
     function startRecording(path, rotation) { recording = true; }

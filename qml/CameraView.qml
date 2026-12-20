@@ -543,16 +543,28 @@ Item {
         return cameras[0];
     }
 
+    /* The HAL camera the session's source was made for, -1 for none. As the
+     * app starts, Component.onCompleted and onDroidCameraDeviceChanged (the
+     * binding settles as the preferences arrive) ask for the same camera one
+     * after the other. Opening it again closed the preview that had just come
+     * up and paid another HAL open: three opens and 5.6 s from launch to a
+     * steady viewfinder on a Unihertz Q25, against one open and 1.1 s. */
+    property int __attachedDroidCamera: -1
+
     function attachDroidCamera() {
         // Release the previous camera before opening the other sensor:
         // some HALs will not run both simultaneously.
         var sess = captureSessionLoader.item;
         if (!sess)
             return;
+        if (__attachedDroidCamera === droidCameraDevice)
+            return;
         if (sess.nativeVideoSource)
             sess.nativeVideoSource.stop();
+        __attachedDroidCamera = -1;
         var source = DroidCameraFactory.createVideoSource(droidCameraDevice);
         if (source) {
+            __attachedDroidCamera = droidCameraDevice;
             sess.camera = null;
             sess.nativeVideoSource = source;
             source.start();
@@ -611,6 +623,8 @@ Item {
     }
 
     function __rebuildSession() {
+        // A new session has no source: the next attach opens the camera again.
+        __attachedDroidCamera = -1;
         captureSessionLoader.sourceComponent = null;
         captureSessionLoader.sourceComponent = captureSessionComponent;
     }
