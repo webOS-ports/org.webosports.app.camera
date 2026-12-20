@@ -405,9 +405,14 @@ WebOSWindow {
 
         width: parent.width
         height: parent.height
-        y: open ? 0 : parent.height
-        visible: y < parent.height
-        Behavior on y { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
+        /* How far it is slid away, 0 to 1. This is what is animated, and not
+         * y: the window gets its size after the page is made, and a y that
+         * animates would slide the page out from 0 to the new height - the
+         * preferences showing for a moment as the camera opens. */
+        property real slidAway: open ? 0 : 1
+        Behavior on slidAway { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
+        y: slidAway * parent.height
+        visible: slidAway < 1
 
         prefs: preferences
         onClosed: open = false

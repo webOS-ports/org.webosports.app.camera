@@ -368,6 +368,31 @@ TestCase {
         }
     }
 
+    /* The window gets its size after the page is made (the shell gives it
+     * one, a card is maximized, the device is turned): the preferences stay
+     * out of sight through that, and do not slide across the viewfinder. */
+    function test_preferences_stay_away_as_the_window_is_sized() {
+        var page = find("preferencesPage");
+        verify(!page.visible, "preferences not shown to start with");
+        var seen = false;
+        var sizes = [app.height - 200, app.height];
+        for (var s = 0; s < sizes.length; s++) {
+            app.height = sizes[s];
+            for (var i = 0; i < 25; i++) {
+                wait(16);
+                seen = seen || page.visible;
+            }
+            compare(app.contentItem.height, sizes[s], "the window took its size");
+        }
+        verify(!seen, "preferences never shown while the window changed size");
+        // And still slide up when asked for.
+        page.open = true;
+        tryVerify(function() { return page.y === 0; }, 2000, "preferences slid up");
+        verify(page.visible, "preferences shown");
+        page.open = false;
+        tryVerify(function() { return !page.visible; }, 2000, "preferences slid away");
+    }
+
     function test_app_menu() {
         var menu = find("appMenu");
         menu.popup(0, 0);
