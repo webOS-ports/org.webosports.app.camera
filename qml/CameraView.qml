@@ -23,6 +23,8 @@ Item {
     property PreferencesModel prefs;
     // Codes are read even with prefs.scanCodes off (opened to scan one).
     property bool scanRequested: false
+    // Only what the camera sees: no shade, grid or focus mark on it.
+    property bool clearView: false
     readonly property var captureSessionItem: captureSessionLoader.item
 
     // Zoom. On Halium the HAL zooms (DroidCameraFactory.zoom), so the preview,
@@ -993,7 +995,7 @@ Item {
     Item {
         objectName: "cropShade"
         anchors.fill: parent
-        visible: cameraViewRoot.photoAspect >= 1
+        visible: cameraViewRoot.photoAspect >= 1 && !cameraViewRoot.clearView
         readonly property rect p: cameraViewRoot.pictureRect
         readonly property rect k: cameraViewRoot.keptRect
         readonly property color shade: Qt.rgba(0, 0, 0, 0.6)
@@ -1012,14 +1014,14 @@ Item {
         y: cameraViewRoot.keptRect.y
         width: cameraViewRoot.keptRect.width
         height: cameraViewRoot.keptRect.height
-        visible: prefs.gridEnabled
+        visible: prefs.gridEnabled && !cameraViewRoot.clearView
     }
 
     FocusReticle {
         x: cameraViewRoot.focusPoint.x - width / 2
         y: cameraViewRoot.focusPoint.y - height / 2
         // Hidden while recording, as on the legacy phones.
-        visible: !DroidCameraFactory.recording && !cameraViewRoot.previewStarting
+        visible: !DroidCameraFactory.recording && !cameraViewRoot.previewStarting && !cameraViewRoot.clearView
         focusStatus: cameraViewRoot.useDroidCamera ? DroidCameraFactory.focusStatus
                                                    : DroidCameraFactory.FocusIdle
     }

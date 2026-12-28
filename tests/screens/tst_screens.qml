@@ -227,6 +227,26 @@ TestCase {
         verify(find("imageTools").lastOptions.aspect === undefined, "the whole frame is not cut");
     }
 
+    /* Asked by the shell for Circle Search, only the picture is shown for a
+     * moment, and the window says when that is so. */
+    function test_clear_view() {
+        var prefs = find("captureOverlay").prefs;
+        prefs.aspectRatio = "1:1";
+        compare(app.windowProperties["LuneOS_clearView"], "ready", "the shell can ask");
+        app.launchParams = JSON.stringify({ "palm-command": "clear-view" });
+        tryVerify(function() { return app.windowProperties["LuneOS_clearView"] === "clear"; }, 900, "it is told");
+        compare(find("captureOverlay").opacity, 0, "no controls");
+        verify(!find("cropShade").visible, "no shade");
+        tryVerify(function() { return app.windowProperties["LuneOS_clearView"] === "ready"; }, 2000, "they come back");
+        compare(find("captureOverlay").opacity, 1);
+        verify(find("cropShade").visible);
+        prefs.aspectRatio = "";
+
+        find("preferencesPage").open = true;
+        compare(app.windowProperties["LuneOS_clearView"], "", "not with the preferences open");
+        find("preferencesPage").open = false;
+    }
+
     /* The volume keys press the shutter where the preferences say so, and
      * the shell is asked for them only while the viewfinder is shown. */
     function test_volume_keys() {
