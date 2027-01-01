@@ -247,6 +247,67 @@ TestCase {
         find("preferencesPage").open = false;
     }
 
+    function askForClearView() {
+        app.launchParams = JSON.stringify({ "palm-command": "clear-view" });
+        tryVerify(function() { return app.windowProperties["LuneOS_clearView"] === "clear"; }, 900, "it is told");
+    }
+    function controlsBack() {
+        tryVerify(function() { return app.windowProperties["LuneOS_clearView"] === "ready"; }, 2000, "they come back");
+    }
+
+    /* The controls that are not shown do nothing where they were: a finger
+     * there takes no photo and opens no preferences. */
+    function test_clear_view_controls_do_not_act() {
+        var before = DroidCameraFactory.picturesTaken;
+        askForClearView();
+        mouseClick(find("shutterButton"));
+        compare(DroidCameraFactory.picturesTaken, before, "no photo from a button that is not shown");
+        mouseClick(find("settingsButton"));
+        verify(!find("preferencesPage").open, "no preferences from a button that is not shown");
+        controlsBack();
+        mouseClick(find("shutterButton"));
+        compare(DroidCameraFactory.picturesTaken, before + 1, "and a photo again once it is back");
+    }
+
+    /* The app menu is drawn over the viewfinder, so with it out there is no
+     * clear view to offer, and none is claimed when asked all the same. */
+    function test_clear_view_not_over_the_app_menu() {
+        var menu = find("appMenu");
+        menu.popup(0, 0);
+        tryVerify(function() { return menu.opened; }, 2000, "app menu open");
+        compare(app.windowProperties["LuneOS_clearView"], "", "not with the app menu out");
+        app.launchParams = JSON.stringify({ "palm-command": "clear-view" });
+        wait(300);
+        compare(app.windowProperties["LuneOS_clearView"], "", "and not when asked all the same");
+        compare(find("captureOverlay").opacity, 1, "the controls stay");
+        menu.close();
+        controlsBack();
+    }
+
+    /* Asked again while clear it is clear again, the volume keys still take
+     * a photo with the controls away, and there is no clear view of a camera
+     * that is switched off. */
+    function test_clear_view_again_and_the_keys() {
+        var prefs = find("captureOverlay").prefs;
+        prefs.volumeKeysShutter = true;
+        var before = DroidCameraFactory.picturesTaken;
+        askForClearView();
+        askForClearView();
+        compare(app.windowProperties["LuneOS_volumeKeys"], "true", "the keys are kept");
+        keyClick(Qt.Key_VolumeUp);
+        compare(DroidCameraFactory.picturesTaken, before + 1, "volume up still takes a photo");
+        prefs.volumeKeysShutter = false;
+        controlsBack();
+
+        var notice = find("killSwitchNotice");
+        notice.blocked = true;
+        compare(app.windowProperties["LuneOS_clearView"], "", "not with the camera off");
+        app.launchParams = JSON.stringify({ "palm-command": "clear-view" });
+        wait(200);
+        compare(app.windowProperties["LuneOS_clearView"], "", "and not when asked all the same");
+        notice.blocked = false;
+    }
+
     /* The volume keys press the shutter where the preferences say so, and
      * the shell is asked for them only while the viewfinder is shown. */
     function test_volume_keys() {

@@ -154,7 +154,10 @@ WebOSWindow {
      * back by themselves: by then the shell has its picture, or gave up. */
     property bool clearView: false
     property int clearViewFrames: 0
+    /* Not with the app menu out: it is drawn over the viewfinder and would be
+     * in the picture. */
     readonly property bool viewfinderShown: captureOverlayItem.visible && !captureRequest.reviewing
+                                            && !appMenu.visible
     readonly property string clearViewState: !viewfinderShown ? ""
                                              : clearView && clearViewFrames === 0 ? "clear" : "ready"
     onClearViewStateChanged: setWindowProperty("LuneOS_clearView", clearViewState)
@@ -429,6 +432,8 @@ WebOSWindow {
         visible: !killSwitchNotice.blocked && !preferencesPage.open
         // Not visible: the volume keys and a running self timer go by that.
         opacity: root.clearView ? 0 : 1
+        // And not to be pressed where nothing is shown.
+        enabled: !root.clearView
 
         captureSession: cameraViewItem.captureSessionItem
         cameraView: cameraViewItem
