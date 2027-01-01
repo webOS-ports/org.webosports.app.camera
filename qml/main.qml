@@ -45,6 +45,10 @@ WebOSWindow {
     LaunchParams {
         window: root
         onAppMenuRequested: appMenu.popup(0, 0)
+        onCommand: (name) => {
+            if (name === "clear-view")
+                root.showClearView();
+        }
         onLaunched: function(params) {
             if (isCommand(params))
                 return;
@@ -129,13 +133,54 @@ WebOSWindow {
                                               && !captureRequest.reviewing
                                               && Qt.application.state === Qt.ApplicationActive
     onVolumeKeysShutterChanged: setWindowProperty("LuneOS_volumeKeys", volumeKeysShutter ? "true" : "false")
-    Component.onCompleted: setWindowProperty("LuneOS_volumeKeys", volumeKeysShutter ? "true" : "false")
+    Component.onCompleted: {
+        setWindowProperty("LuneOS_volumeKeys", volumeKeysShutter ? "true" : "false");
+        setWindowProperty("LuneOS_clearView", clearViewState);
+    }
     Shortcut {
         objectName: "volumeKeysShortcut"
         sequences: ["Volume Up", "Volume Down"]
         enabled: root.volumeKeysShutter
         autoRepeat: false
         onActivated: captureOverlayItem.shutterPressed()
+    }
+
+    /* Circle Search takes a picture of the screen to search in it, and over
+     * the viewfinder that should be what the camera sees and nothing else.
+     * The window property "LuneOS_clearView" tells the shell what it can have:
+     * "ready" while the viewfinder is what is shown. The shell then sends the
+     * palm-command "clear-view", the controls go, and the property turns
+     * "clear" once a frame without them is on its way to the screen. They come
+     * back by themselves: by then the shell has its picture, or gave up. */
+    property bool clearView: false
+    property int clearViewFrames: 0
+    /* Not with the app menu out: it is drawn over the viewfinder and would be
+     * in the picture. */
+    readonly property bool viewfinderShown: captureOverlayItem.visible && !captureRequest.reviewing
+                                            && !appMenu.visible
+    readonly property string clearViewState: !viewfinderShown ? ""
+                                             : clearView && clearViewFrames === 0 ? "clear" : "ready"
+    onClearViewStateChanged: setWindowProperty("LuneOS_clearView", clearViewState)
+
+    function showClearView() {
+        if (!viewfinderShown)
+            return;
+        // Two: the first one swapped may have been drawn before the change.
+        clearViewFrames = 2;
+        clearView = true;
+        clearViewTimer.restart();
+        root.update();
+    }
+    onFrameSwapped: {
+        if (clearViewFrames > 0) {
+            --clearViewFrames;
+            root.update();
+        }
+    }
+    Timer {
+        id: clearViewTimer
+        interval: 1000
+        onTriggered: root.clearView = false
     }
 
     /* Another app wants a code read, an Authenticator a site's QR code: the
@@ -355,6 +400,7 @@ WebOSWindow {
         anchors.fill: parent
         prefs: preferences
         scanRequested: root.scanRequested
+        clearView: root.clearView
 
         onCaptureDone: (filepath) => root.photoTaken(filepath)
         onCodeDetected: (text, format) => root.codeFound(text, format)
@@ -384,6 +430,10 @@ WebOSWindow {
         /* Nothing to drive while the camera is off, and a shutter button
          * showing through the notice just looks broken. */
         visible: !killSwitchNotice.blocked && !preferencesPage.open
+        // Not visible: the volume keys and a running self timer go by that.
+        opacity: root.clearView ? 0 : 1
+        // And not to be pressed where nothing is shown.
+        enabled: !root.clearView
 
         captureSession: cameraViewItem.captureSessionItem
         cameraView: cameraViewItem
